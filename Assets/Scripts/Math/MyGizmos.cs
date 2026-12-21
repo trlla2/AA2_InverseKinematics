@@ -24,13 +24,19 @@ public static class MyGizmos
     // Horizontal circle.
     public static void Circle(MyVector3 center, float radius, Color color)
     {
+        Ring(center, MyVector3.Right() * radius, new MyVector3(0.0f, 0.0f, radius), color);
+    }
+
+    // Circle in the plane of two perpendicular radii.
+    public static void Ring(MyVector3 center, MyVector3 right, MyVector3 up, Color color)
+    {
         const int SEGMENTS = 48;
-        MyVector3 previous = center + MyVector3.Right() * radius;
+        MyVector3 previous = center + right;
 
         for (int index = 1; index <= SEGMENTS; index++)
         {
             float angle = MyMath.TWO_PI * index / SEGMENTS;
-            MyVector3 next = center + new MyVector3(MyMath.Cos(angle), 0.0f, MyMath.Sin(angle)) * radius;
+            MyVector3 next = center + right * MyMath.Cos(angle) + up * MyMath.Sin(angle);
             Line(previous, next, color);
             previous = next;
         }

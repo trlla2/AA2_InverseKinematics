@@ -7,6 +7,7 @@ public class GameManager : MonoBehaviour
     public DrOctopus drOctopus;
     public SpiderMan spiderMan;
     public List<MechanicalArm> arms = new List<MechanicalArm>();
+    public MouseAim mouseAim = new MouseAim();
     public Text statusText;
     public Text statsText;
     public int requiredArms = 2;
@@ -36,6 +37,9 @@ public class GameManager : MonoBehaviour
         }
 
         drOctopus.SetMoveInput(ReadAxis(KeyCode.A, KeyCode.D), ReadAxis(KeyCode.S, KeyCode.W));
+
+        MyVector2 mouse = UnityBridge.ToMyVector2(Input.mousePosition);
+        mouseAim.SetPointer(2.0f * mouse.x / Screen.width - 1.0f, 2.0f * mouse.y / Screen.height - 1.0f);
 
         StepSimulation(MyMath.Min(Time.deltaTime, maxDeltaTime));
     }
@@ -89,9 +93,11 @@ public class GameManager : MonoBehaviour
     {
         drOctopus.StepSimulation(dt);
         spiderMan.StepSimulation(dt);
+        mouseAim.StepSimulation(drOctopus, spiderMan);
 
         for (int index = 0; index < arms.Count; index++)
         {
+            arms[index].SetAim(mouseAim.GetPoint(), caught || mouseAim.IsOnSpiderMan());
             arms[index].StepSimulation(dt);
         }
 
@@ -167,5 +173,13 @@ public class GameManager : MonoBehaviour
         }
 
         statsText.text = "Captures: " + captures + "\nFree time: " + freeTime.ToString("0.0") + " s\nBest time: " + bestTime.ToString("0.0") + " s";
+    }
+
+    void OnDrawGizmos()
+    {
+        if (Application.isPlaying)
+        {
+            mouseAim.DrawGizmos(drOctopus.viewCamera, spiderMan.GetPosition());
+        }
     }
 }

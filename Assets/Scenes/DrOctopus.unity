@@ -5337,6 +5337,10 @@ MonoBehaviour:
   drOctopus: {fileID: 1175884294}
   armIndex: 0
   maxBend: 1.5
+  baseBackBend: 0.5
+  backBend: 0.15
+  upBend: 0.9
+  downBend: 0.5
   homeAngles:
   - -0.35
   - 0
@@ -5350,17 +5354,39 @@ MonoBehaviour:
   smoothingChange: 20
   maxJointSpeed: 2
   targetSpeed: 4
-  detectionRange: 6
+  followSpeed: 9
+  followForward: 0.7
+  maxReach: 5
+  followSpread:
+    x: 0.45
+    y: 0.3
+    z: 0
   grabDistance: 0.25
   holdBreakDistance: 0.8
   retractTime: 2.5
   swayAmplitude: 0.25
   swaySpeed: 1.2
   aimWeight: 0.1
+  avoidWeight: 0.5
+  floorHeight: 0.35
+  backLimit: 0.9
+  bodyRadius: 0.6
+  bodyHeight: 2
   legSmoothing: 40
   legJointSpeed: 9
-  legComfortWeight: 0.001
+  legPoseWeight: 0.02
+  legAimWeight: 3
+  legRange: 0.8
   legIterations: 40
+  legMaxBend: 2
+  legStartAngles:
+  - 0
+  - 0.6
+  - 0
+  - -1
+  - 0
+  - -1.2
+  - 0
   legStuckDistance: 0.4
   showGizmos: 1
 --- !u!1 &430398850
@@ -9218,6 +9244,10 @@ MonoBehaviour:
   drOctopus: {fileID: 1175884294}
   armIndex: 1
   maxBend: 1.5
+  baseBackBend: 0.5
+  backBend: 0.15
+  upBend: 0.9
+  downBend: 0.5
   homeAngles:
   - -0.35
   - 0
@@ -9231,17 +9261,39 @@ MonoBehaviour:
   smoothingChange: 20
   maxJointSpeed: 2
   targetSpeed: 4
-  detectionRange: 6
+  followSpeed: 9
+  followForward: 0.7
+  maxReach: 5
+  followSpread:
+    x: 0.45
+    y: 0.3
+    z: 0
   grabDistance: 0.25
   holdBreakDistance: 0.8
   retractTime: 2.5
   swayAmplitude: 0.25
   swaySpeed: 1.2
   aimWeight: 0.1
+  avoidWeight: 0.5
+  floorHeight: 0.35
+  backLimit: 0.9
+  bodyRadius: 0.6
+  bodyHeight: 2
   legSmoothing: 40
   legJointSpeed: 9
-  legComfortWeight: 0.001
+  legPoseWeight: 0.02
+  legAimWeight: 3
+  legRange: 0.8
   legIterations: 40
+  legMaxBend: 2
+  legStartAngles:
+  - 0
+  - 0.6
+  - 0
+  - -1
+  - 0
+  - -1.2
+  - 0
   legStuckDistance: 0.4
   showGizmos: 1
 --- !u!1 &791260896
@@ -9580,6 +9632,10 @@ MonoBehaviour:
   drOctopus: {fileID: 1175884294}
   armIndex: 3
   maxBend: 1.5
+  baseBackBend: 0.5
+  backBend: 0.15
+  upBend: 0.9
+  downBend: 0.5
   homeAngles:
   - -0.35
   - 0
@@ -9593,17 +9649,39 @@ MonoBehaviour:
   smoothingChange: 20
   maxJointSpeed: 2
   targetSpeed: 4
-  detectionRange: 6
+  followSpeed: 9
+  followForward: 0.7
+  maxReach: 5
+  followSpread:
+    x: 0.45
+    y: 0.3
+    z: 0
   grabDistance: 0.25
   holdBreakDistance: 0.8
   retractTime: 2.5
   swayAmplitude: 0.25
   swaySpeed: 1.2
   aimWeight: 0.1
+  avoidWeight: 0.5
+  floorHeight: 0.35
+  backLimit: 0.9
+  bodyRadius: 0.6
+  bodyHeight: 2
   legSmoothing: 40
   legJointSpeed: 9
-  legComfortWeight: 0.001
+  legPoseWeight: 0.02
+  legAimWeight: 3
+  legRange: 0.8
   legIterations: 40
+  legMaxBend: 2
+  legStartAngles:
+  - 0
+  - 0.6
+  - 0
+  - -1
+  - 0
+  - -1.2
+  - 0
   legStuckDistance: 0.4
   showGizmos: 1
 --- !u!1 &820360593
@@ -11034,6 +11112,9 @@ MonoBehaviour:
   - {fileID: 788414626}
   - {fileID: 1578522072}
   - {fileID: 816454465}
+  mouseAim:
+    coneWidth: 2.5
+    aimDistance: 2.2
   statusText: {fileID: 359119670}
   statsText: {fileID: 704993832}
   requiredArms: 2
@@ -11946,7 +12027,7 @@ RectTransform:
   m_AnchorMin: {x: 1, y: 0}
   m_AnchorMax: {x: 1, y: 0}
   m_AnchoredPosition: {x: -40, y: 40}
-  m_SizeDelta: {x: 500, y: 140}
+  m_SizeDelta: {x: 500, y: 180}
   m_Pivot: {x: 1, y: 0}
 --- !u!114 &1085303642
 MonoBehaviour:
@@ -11996,11 +12077,14 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: 'WASD: Move
+  m_Text: 'MOUSE: Aim arms
+
+    WASD: Move
 
     SPACE: Leg hover
 
-    R: Release Spider-Man'
+    R: Release
+    Spider-Man'
 --- !u!222 &1085303644
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -15944,6 +16028,10 @@ MonoBehaviour:
   drOctopus: {fileID: 1175884294}
   armIndex: 2
   maxBend: 1.5
+  baseBackBend: 0.5
+  backBend: 0.15
+  upBend: 0.9
+  downBend: 0.5
   homeAngles:
   - -0.35
   - 0
@@ -15957,17 +16045,39 @@ MonoBehaviour:
   smoothingChange: 20
   maxJointSpeed: 2
   targetSpeed: 4
-  detectionRange: 6
+  followSpeed: 9
+  followForward: 0.7
+  maxReach: 5
+  followSpread:
+    x: 0.45
+    y: 0.3
+    z: 0
   grabDistance: 0.25
   holdBreakDistance: 0.8
   retractTime: 2.5
   swayAmplitude: 0.25
   swaySpeed: 1.2
   aimWeight: 0.1
+  avoidWeight: 0.5
+  floorHeight: 0.35
+  backLimit: 0.9
+  bodyRadius: 0.6
+  bodyHeight: 2
   legSmoothing: 40
   legJointSpeed: 9
-  legComfortWeight: 0.001
+  legPoseWeight: 0.02
+  legAimWeight: 3
+  legRange: 0.8
   legIterations: 40
+  legMaxBend: 2
+  legStartAngles:
+  - 0
+  - 0.6
+  - 0
+  - -1
+  - 0
+  - -1.2
+  - 0
   legStuckDistance: 0.4
   showGizmos: 1
 --- !u!1 &1581572204

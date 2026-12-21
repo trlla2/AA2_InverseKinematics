@@ -60,6 +60,11 @@ public class DrOctopus : MonoBehaviour
         return rotation;
     }
 
+    public MyVector3 GetPosition()
+    {
+        return position;
+    }
+
     // Height of his feet over the roof.
     public float GetHeight()
     {
@@ -199,18 +204,24 @@ public class DrOctopus : MonoBehaviour
     MyVector3 CastToGround(MyVector3 point)
     {
         MyVector3 origin = new MyVector3(point.x, rayHeight, point.z);
-        float closest = rayHeight;
+        return origin - MyVector3.Up() * CastToGround(origin, -MyVector3.Up(), rayHeight);
+    }
+
+    // Distance along the ray to the closest ground box, or maxDistance if there is none before.
+    public float CastToGround(MyVector3 origin, MyVector3 direction, float maxDistance)
+    {
+        float closest = maxDistance;
 
         for (int index = 0; index < groundBoxes.Count; index++)
         {
             float distance;
-            if (groundBoxes[index].IntersectsRay(origin, -MyVector3.Up(), out distance))
+            if (groundBoxes[index].IntersectsRay(origin, direction, out distance))
             {
                 closest = MyMath.Min(closest, distance);
             }
         }
 
-        return origin - MyVector3.Up() * closest;
+        return closest;
     }
 
     void UpdateMode(float dt)
