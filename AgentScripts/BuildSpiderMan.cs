@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -18,6 +19,26 @@ public static class BuildSpiderMan
         CreatePart(PrimitiveType.Cube, "LegRight", parent, new Vector3(0.1f, -0.52f, 0.0f), Vector3.zero, new Vector3(0.15f, 0.76f, 0.16f), "M_SpiderBlue");
         CreatePart(PrimitiveType.Cube, "ArmLeft", parent, new Vector3(-0.27f, 0.15f, 0.0f), Vector3.zero, new Vector3(0.1f, 0.5f, 0.1f), "M_SpiderBlue");
         CreatePart(PrimitiveType.Cube, "ArmRight", parent, new Vector3(0.17f, 0.62f, 0.0f), Vector3.zero, new Vector3(0.1f, 0.6f, 0.1f), "M_SpiderBlue");
+
+        GameObject web = new GameObject("WebLine");
+        web.transform.SetParent(parent, false);
+        LineRenderer webLine = web.AddComponent<LineRenderer>();
+        webLine.positionCount = 2;
+        webLine.useWorldSpace = true;
+        webLine.startWidth = 0.03f;
+        webLine.endWidth = 0.03f;
+        webLine.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(MATERIALS_FOLDER + "/M_Web.mat");
+        webLine.enabled = false;
+
+        SpiderMan spiderMan = root.AddComponent<SpiderMan>();
+        spiderMan.webLine = webLine;
+        Transform environment = GameObject.Find("Environment").transform;
+        spiderMan.anchors = new List<Transform>
+        {
+            environment.Find("Anchor_0"),
+            environment.Find("Anchor_1"),
+            environment.Find("Anchor_2")
+        };
 
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
