@@ -16,6 +16,9 @@ public static class BuildArms
         armsRoot = CreateRoot("Arms").transform;
 
         BuildArm("Arm_UpperLeft", 0, new Vector3(-0.25f, 1.75f, -0.35f), new Vector3(-0.6f, 0.8f, -0.2f));
+        BuildArm("Arm_UpperRight", 1, new Vector3(0.25f, 1.75f, -0.35f), new Vector3(0.6f, 0.8f, -0.2f));
+        BuildArm("Arm_LowerLeft", 2, new Vector3(-0.25f, 1.35f, -0.35f), new Vector3(-1.0f, 0.25f, -0.2f));
+        BuildArm("Arm_LowerRight", 3, new Vector3(0.25f, 1.35f, -0.35f), new Vector3(1.0f, 0.25f, -0.2f));
 
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
@@ -56,7 +59,7 @@ public static class BuildArms
         MechanicalArm mechanicalArm = arm.AddComponent<MechanicalArm>();
         mechanicalArm.armIndex = armIndex;
         mechanicalArm.joints = joints;
-        mechanicalArm.target = GameObject.Find("SpiderMan").transform;
+        mechanicalArm.spiderMan = GameObject.Find("SpiderMan").GetComponent<SpiderMan>();
     }
 
     static GameObject CreateRoot(string name)

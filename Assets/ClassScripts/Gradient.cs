@@ -6,22 +6,25 @@ public class Gradient
     public float step = 0.001f;
     public float tolerance = 0.0004f;
     public int maxIterations = 12;
+    public float comfortWeight = 0.02f;
 
     private MyVector3 basePosition;
     private MyVector3 target;
     private List<MyVector3> restLinks;
     private List<MyVector3> localAxes;
     private List<Hinge2d> limits;
+    private List<float> homeAngles;
     private List<float> gradient = new List<float>();
     private List<MyVector3> positions = new List<MyVector3>();
     private List<MyQuaternion> rotations = new List<MyQuaternion>();
 
-    public Gradient(MyVector3 basePosition, List<MyVector3> restLinks, List<MyVector3> localAxes, List<Hinge2d> limits)
+    public Gradient(MyVector3 basePosition, List<MyVector3> restLinks, List<MyVector3> localAxes, List<Hinge2d> limits, List<float> homeAngles)
     {
         this.basePosition = basePosition;
         this.restLinks = restLinks;
         this.localAxes = localAxes;
         this.limits = limits;
+        this.homeAngles = homeAngles;
     }
 
     public void Solve(List<float> theta, MyVector3 target)
@@ -52,7 +55,15 @@ public class Gradient
 
     float Cost(List<float> theta)
     {
-        return (GetEndEffectorPosition(theta) - target).SqrMagnitude();
+        float cost = (GetEndEffectorPosition(theta) - target).SqrMagnitude();
+
+        for (int index = 0; index < theta.Count; index++)
+        {
+            float offset = theta[index] - homeAngles[index];
+            cost += comfortWeight * offset * offset;
+        }
+
+        return cost;
     }
 
     void CalculateGradient(List<float> theta)
