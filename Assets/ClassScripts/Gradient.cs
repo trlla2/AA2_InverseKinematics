@@ -1,128 +1,71 @@
-using UnityEngine;
+using System.Collections.Generic;
 
-public class Gradient : MonoBehaviour
+public class Gradient
 {
-    public Transform Joint0;
-    public Transform Joint1;
-    public Transform Joint2;
-    public Transform endEffector;
-    public Transform target;
+    public float alpha = 0.006f;
+    public float step = 0.001f;
+    public float tolerance = 0.0004f;
+    public int maxIterations = 12;
 
+    private MyVector3 basePosition;
+    private MyVector3 target;
+    private List<MyVector3> restLinks;
+    private List<MyVector3> localAxes;
+    private List<Hinge2d> limits;
+    private List<float> gradient = new List<float>();
+    private List<MyVector3> positions = new List<MyVector3>();
+    private List<MyQuaternion> rotations = new List<MyQuaternion>();
 
-    public float alpha = 0.1f;
-    private float tolerance = 1f;
-    private float costFunction;
-    private MyVector3 gradient;
-    private MyVector3 theta;
-
-
-    private float l1;
-    private float l2;
-    private float l3;
-
-    // Start is called before the first frame update
-    void Start()
+    public Gradient(MyVector3 basePosition, List<MyVector3> restLinks, List<MyVector3> localAxes, List<Hinge2d> limits)
     {
-        MyVector3 joint0Position = UnityBridge.ToMyVector3(Joint0.position);
-        MyVector3 joint1Position = UnityBridge.ToMyVector3(Joint1.position);
-        MyVector3 joint2Position = UnityBridge.ToMyVector3(Joint2.position);
-        MyVector3 endEffectorPosition = UnityBridge.ToMyVector3(endEffector.position);
-
-        l1 = MyVector3.Distance(joint0Position, joint1Position);
-        l2 = MyVector3.Distance(joint1Position, joint2Position);
-        l3 = MyVector3.Distance(joint2Position, endEffectorPosition);
-
-        costFunction = (endEffectorPosition - UnityBridge.ToMyVector3(target.position)).SqrMagnitude();
-        theta = MyVector3.Zero();
+        this.basePosition = basePosition;
+        this.restLinks = restLinks;
+        this.localAxes = localAxes;
+        this.limits = limits;
     }
 
-    // Update is called once per frame
-    void Update()
+    public void Solve(List<float> theta, MyVector3 target)
     {
+        this.target = target;
 
-        if (costFunction > tolerance)
+        for (int iteration = 0; iteration < maxIterations; iteration++)
         {
+            if ((GetEndEffectorPosition(theta) - target).SqrMagnitude() < tolerance)
+            {
+                return;
+            }
 
-            gradient = CalculateGradient();
-            theta = theta - alpha * gradient;
-            endEffector.position = UnityBridge.ToUnity(GetEndEffectorPosition(theta));
+            CalculateGradient(theta);
 
-
-            Joint1.position = UnityBridge.ToUnity(GetJoint1Position());
-            Joint2.position = UnityBridge.ToUnity(GetJoint2Position());
+            for (int index = 0; index < theta.Count; index++)
+            {
+                theta[index] = limits[index].AngleConstraint(theta[index] - alpha * gradient[index]);
+            }
         }
-
-        costFunction = (UnityBridge.ToMyVector3(endEffector.position) - UnityBridge.ToMyVector3(target.position)).SqrMagnitude();
     }
 
-
-    float Cost(MyVector3 theta) {
-
-        MyVector3 endEffector = GetEndEffectorPosition(theta);
-
-        return (endEffector - UnityBridge.ToMyVector3(target.position)).SqrMagnitude();
-
-    }
-
-    MyVector3 CalculateGradient()
+    public MyVector3 GetEndEffectorPosition(List<float> theta)
     {
-
-        MyVector3 gradientVector;
-
-        float step = 0.0001f;
-
-        MyVector3 thetaXPlus = new MyVector3(theta.x + step, theta.y, theta.z);
-        MyVector3 thetaYPlus = new MyVector3(theta.x, theta.y + step, theta.z);
-        MyVector3 thetaZPlus = new MyVector3(theta.x, theta.y, theta.z + step);
-
-        float DCostDX = (Cost(thetaXPlus) - Cost(theta)) / step;
-        float DCostDY = (Cost(thetaYPlus) - Cost(theta)) / step;
-        float DCostDZ = (Cost(thetaZPlus) - Cost(theta)) / step;
-
-
-        gradientVector = new MyVector3(DCostDX, DCostDY, DCostDZ);
-
-        return gradientVector;
-
-
+        FK.ComputeFK(basePosition, restLinks, localAxes, theta, positions, rotations);
+        return positions[positions.Count - 1];
     }
 
-
-    MyVector3 GetEndEffectorPosition(MyVector3 theta)
+    float Cost(List<float> theta)
     {
-        MyVector3 joint0Position = UnityBridge.ToMyVector3(Joint0.position);
-
-        float x = joint0Position.x + l1 * MyMath.Cos(theta.x)
-                + l2 * MyMath.Cos(theta.x + theta.y)
-                + l3 * MyMath.Cos(theta.x + theta.y + theta.z);
-        float y = joint0Position.y + l1 * MyMath.Sin(theta.x)
-                + l2 * MyMath.Sin(theta.x + theta.y)
-                + l3 * MyMath.Sin(theta.x + theta.y + theta.z);
-
-        return new MyVector3(x, y, 0.0f);
+        return (GetEndEffectorPosition(theta) - target).SqrMagnitude();
     }
 
-    MyVector3 GetJoint2Position()
+    void CalculateGradient(List<float> theta)
     {
-        MyVector3 joint0Position = UnityBridge.ToMyVector3(Joint0.position);
+        gradient.Clear();
+        float cost = Cost(theta);
 
-        float x = joint0Position.x + l1 * MyMath.Cos(theta.x)
-                + l2 * MyMath.Cos(theta.x + theta.y);
-        float y = joint0Position.y + l1 * MyMath.Sin(theta.x)
-                + l2 * MyMath.Sin(theta.x + theta.y);
-
-        return new MyVector3(x, y, 0.0f);
+        for (int index = 0; index < theta.Count; index++)
+        {
+            float angle = theta[index];
+            theta[index] = angle + step;
+            gradient.Add((Cost(theta) - cost) / step);
+            theta[index] = angle;
+        }
     }
-
-    MyVector3 GetJoint1Position()
-    {
-        MyVector3 joint0Position = UnityBridge.ToMyVector3(Joint0.position);
-
-        float x = joint0Position.x + l1 * MyMath.Cos(theta.x);
-        float y = joint0Position.y + l1 * MyMath.Sin(theta.x);
-
-        return new MyVector3(x, y, 0.0f);
-    }
-
-
 }

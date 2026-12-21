@@ -56,6 +56,7 @@ public static class BuildArms
         MechanicalArm mechanicalArm = arm.AddComponent<MechanicalArm>();
         mechanicalArm.armIndex = armIndex;
         mechanicalArm.joints = joints;
+        mechanicalArm.target = GameObject.Find("SpiderMan").transform;
     }
 
     static GameObject CreateRoot(string name)

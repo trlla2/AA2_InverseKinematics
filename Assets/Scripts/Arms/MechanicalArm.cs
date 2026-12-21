@@ -4,13 +4,14 @@ using UnityEngine;
 public class MechanicalArm : MonoBehaviour
 {
     public List<Transform> joints = new List<Transform>();
+    public Transform target;
     public int armIndex = 0;
+    public float maxBend = 1.5f;
     public float[] homeAngles = { -0.35f, 0.0f, 0.75f, 0.0f, 0.85f, 0.0f, 0.75f };
-    public float swayAngle = 0.08f;
-    public float swaySpeed = 1.2f;
 
     private MyVector3 basePosition;
-    private float time = 0.0f;
+    private Gradient gradient;
+    private List<Hinge2d> limits = new List<Hinge2d>();
     private List<MyVector3> restLinks = new List<MyVector3>();
     private List<MyVector3> localAxes = new List<MyVector3>();
     private List<float> currentAngles = new List<float>();
@@ -30,18 +31,13 @@ public class MechanicalArm : MonoBehaviour
     public void Initialize()
     {
         BuildChain();
+        gradient = new Gradient(basePosition, restLinks, localAxes, limits);
         RefreshPose();
     }
 
     public void StepSimulation(float dt)
     {
-        time += dt;
-
-        for (int index = 0; index < currentAngles.Count; index++)
-        {
-            currentAngles[index] = homeAngles[index] + swayAngle * MyMath.Sin(time * swaySpeed + index * 0.6f + armIndex * MyMath.HALF_PI);
-        }
-
+        gradient.Solve(currentAngles, UnityBridge.ToMyVector3(target.position));
         RefreshPose();
     }
 
@@ -74,6 +70,7 @@ public class MechanicalArm : MonoBehaviour
                 localAxes.Add(sideAxis);
             }
             currentAngles.Add(homeAngles[index]);
+            limits.Add(new Hinge2d(maxBend, -maxBend));
         }
     }
 
