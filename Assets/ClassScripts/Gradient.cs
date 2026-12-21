@@ -8,6 +8,11 @@ public class Gradient
     public int maxIterations = 12;
     public float comfortWeight = 0.02f;
     public float aimWeight = 0.0f;
+    public float avoidWeight = 0.0f;
+    public float minHeight = 0.0f; // the chain stays over this height
+    public float minForward = 0.0f; // the chain stays in front of this depth
+    public float bodyRadius = 0.0f; // cylinder around the origin that the chain avoids
+    public float bodyHeight = 0.0f;
 
     private MyVector3 basePosition;
     private MyVector3 target;
@@ -36,7 +41,7 @@ public class Gradient
 
         for (int iteration = 0; iteration < maxIterations; iteration++)
         {
-            if (aimWeight == 0.0f && (GetEndEffectorPosition(theta) - target).SqrMagnitude() < tolerance)
+            if (aimWeight == 0.0f && avoidWeight == 0.0f && (GetEndEffectorPosition(theta) - target).SqrMagnitude() < tolerance)
             {
                 return;
             }
@@ -74,7 +79,44 @@ public class Gradient
             cost += aimWeight * (1.0f - MyVector3.Dot(clawDirection, aimDirection));
         }
 
+        if (avoidWeight > 0.0f)
+        {
+            cost += avoidWeight * AvoidCost();
+        }
+
         return cost;
+    }
+
+    // Squared depth of each joint, and of the middle of each segment, inside the forbidden zones.
+    float AvoidCost()
+    {
+        float cost = 0.0f;
+
+        for (int index = 1; index < positions.Count; index++)
+        {
+            cost += AvoidCost(positions[index]);
+
+            if (index < positions.Count - 1)
+            {
+                cost += AvoidCost((positions[index] + positions[index + 1]) * 0.5f);
+            }
+        }
+
+        return cost;
+    }
+
+    float AvoidCost(MyVector3 point)
+    {
+        float below = MyMath.Max(0.0f, minHeight - point.y);
+        float behind = MyMath.Max(0.0f, minForward - point.z);
+        float inside = 0.0f;
+
+        if (point.y < bodyHeight)
+        {
+            inside = MyMath.Max(0.0f, bodyRadius - MyMath.Sqrt(point.x * point.x + point.z * point.z));
+        }
+
+        return below * below + behind * behind + inside * inside;
     }
 
     void CalculateGradient(List<float> theta)

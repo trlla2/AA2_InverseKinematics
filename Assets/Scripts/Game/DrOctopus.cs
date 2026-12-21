@@ -60,6 +60,12 @@ public class DrOctopus : MonoBehaviour
         return rotation;
     }
 
+    // Height of his feet over the roof.
+    public float GetHeight()
+    {
+        return position.y;
+    }
+
     public MyVector3 ToWorldPoint(MyVector3 point)
     {
         return position + Rotation3D.QuaternionRot(point, rotation);
@@ -103,8 +109,8 @@ public class DrOctopus : MonoBehaviour
         if (mode == BodyMode.Grounded)
         {
             mode = BodyMode.Deploying;
-            leftArm.StartWalking();
-            rightArm.StartWalking();
+            leftArm.StartWalking(new MyVector3(-footSide, footHeight - hoverHeight, footForward));
+            rightArm.StartWalking(new MyVector3(footSide, footHeight - hoverHeight, footForward));
             leftLeg.StartStep(leftArm.GetTipPosition(), deployTime);
             rightLeg.StartStep(rightArm.GetTipPosition(), deployTime);
         }
@@ -225,8 +231,8 @@ public class DrOctopus : MonoBehaviour
             if (hoverAmount <= 0.0f)
             {
                 mode = BodyMode.Grounded;
-                leftArm.Release();
-                rightArm.Release();
+                leftArm.StopWalking();
+                rightArm.StopWalking();
             }
         }
     }

@@ -11,6 +11,10 @@ public class MechanicalArm : MonoBehaviour
     public DrOctopus drOctopus;
     public int armIndex = 0;
     public float maxBend = 1.5f;
+    public float baseBackBend = 0.5f; // how much the first joint can lean back
+    public float backBend = 0.15f; // how much the other joints can bend back
+    public float upBend = 0.9f;
+    public float downBend = 0.5f;
     public float[] homeAngles = { -0.35f, 0.0f, 0.75f, 0.0f, 0.85f, 0.0f, 0.75f };
     public float jointSmoothing = 7.0f;
     public float holdSmoothing = 25.0f;
@@ -18,16 +22,26 @@ public class MechanicalArm : MonoBehaviour
     public float maxJointSpeed = 2.0f;
     public float targetSpeed = 4.0f;
     public float detectionRange = 6.0f;
+    public float minReach = 0.0f; // he does not chase behind his back
     public float grabDistance = 0.25f;
     public float holdBreakDistance = 0.8f;
     public float retractTime = 2.5f;
     public float swayAmplitude = 0.25f;
     public float swaySpeed = 1.2f;
     public float aimWeight = 0.1f;
+    public float avoidWeight = 0.5f;
+    public float floorHeight = 0.35f;
+    public float backLimit = 0.9f;
+    public float bodyRadius = 0.6f;
+    public float bodyHeight = 2.0f;
     public float legSmoothing = 40.0f;
     public float legJointSpeed = 9.0f;
-    public float legComfortWeight = 0.001f;
+    public float legPoseWeight = 0.02f;
+    public float legAimWeight = 3.0f;
+    public float legRange = 0.8f; // joint limits around the leg pose
     public int legIterations = 40;
+    public float legMaxBend = 2.0f;
+    public float[] legStartAngles = { 0.0f, 0.6f, 0.0f, -1.0f, 0.0f, -1.2f, 0.0f };
     public float legStuckDistance = 0.4f;
     public bool showGizmos = true;
 
@@ -49,7 +63,9 @@ public class MechanicalArm : MonoBehaviour
     private int armIterations = 0;
     private MyVector3 homeTip;
     private MyVector3 currentTarget; // in Dr. Octopus space
-    private List<float> home = new List<float>();
+    private List<float> armHome = new List<float>();
+    private List<float> legHome = new List<float>();
+    private List<float> home = new List<float>(); // rest pose in use: arm or leg
     private List<float> solvedAngles = new List<float>();
 
     public void Initialize()
@@ -58,6 +74,7 @@ public class MechanicalArm : MonoBehaviour
         {
             BuildChain();
         }
+        UseArmPose();
         ResetAngles();
         gradient = new Gradient(basePosition, restLinks, localAxes, limits, home);
         homeTip = gradient.GetEndEffectorPosition(home);
@@ -65,7 +82,7 @@ public class MechanicalArm : MonoBehaviour
         armIterations = gradient.maxIterations;
         currentTarget = homeTip;
         currentSmoothing = jointSmoothing;
-        Release();
+        StopWalking();
         RefreshPose();
     }
 
@@ -80,15 +97,32 @@ public class MechanicalArm : MonoBehaviour
         claw.StepSimulation(dt);
     }
 
+    // Lets Spider-Man go. An arm that works as a leg keeps walking.
     public void Release()
     {
+        if (state != ArmState.Walking)
+        {
+            StopWalking();
+        }
+    }
+
+    public void StopWalking()
+    {
+        UseArmPose();
         state = ArmState.Retracting;
         retractTimer = retractTime;
         claw.Open();
     }
 
-    public void StartWalking()
+    // foot is its rest position in Dr. Octopus space.
+    public void StartWalking(MyVector3 foot)
     {
+        if (legHome.Count == 0)
+        {
+            FindLegPose(foot);
+        }
+
+        UseLegPose();
         state = ArmState.Walking;
         SetFootTarget(GetTipPosition());
         RestartSolver();
@@ -124,6 +158,12 @@ public class MechanicalArm : MonoBehaviour
         MyVector3 bendAxis = MyVector3.Cross(direction, MyVector3.Forward()).Normalize();
         MyVector3 sideAxis = MyVector3.Cross(bendAxis, direction).Normalize();
 
+        // Mirrored, so a positive angle bends forward or up in the four arms.
+        if (direction.x < 0.0f)
+        {
+            sideAxis = -sideAxis;
+        }
+
         for (int index = 0; index < restLinks.Count; index++)
         {
             if (index % 2 == 0)
@@ -135,10 +175,58 @@ public class MechanicalArm : MonoBehaviour
                 localAxes.Add(sideAxis);
             }
             currentAngles.Add(homeAngles[index]);
+            armHome.Add(homeAngles[index]);
             home.Add(homeAngles[index]);
             solvedAngles.Add(homeAngles[index]);
             limits.Add(new Hinge2d(maxBend, -maxBend));
         }
+    }
+
+    void UseArmPose()
+    {
+        for (int index = 0; index < home.Count; index++)
+        {
+            bool bendsForward = index % 2 == 0;
+            float back = index == 0 ? baseBackBend : backBend;
+
+            home[index] = armHome[index];
+            limits[index].minAngle = bendsForward ? -back : -downBend;
+            limits[index].maxAngle = bendsForward ? maxBend : upBend;
+        }
+    }
+
+    void UseLegPose()
+    {
+        for (int index = 0; index < home.Count; index++)
+        {
+            home[index] = legHome[index];
+            limits[index].minAngle = legHome[index] - legRange;
+            limits[index].maxAngle = legHome[index] + legRange;
+        }
+    }
+
+    // Finds once the leg pose: the foot in its place and the claw pointing straight down.
+    void FindLegPose(MyVector3 foot)
+    {
+        for (int index = 0; index < home.Count; index++)
+        {
+            legHome.Add(0.0f);
+        }
+
+        UseLegPose();
+        for (int index = 0; index < home.Count; index++)
+        {
+            limits[index].minAngle = -legMaxBend;
+            limits[index].maxAngle = legMaxBend;
+            legHome[index] = legStartAngles[index];
+            home[index] = legStartAngles[index];
+        }
+
+        gradient.aimWeight = legAimWeight;
+        gradient.avoidWeight = 0.0f;
+        gradient.comfortWeight = legPoseWeight;
+        gradient.maxIterations = 3000;
+        gradient.Solve(legHome, foot, foot - MyVector3.Up());
     }
 
     void ResetAngles()
@@ -155,17 +243,18 @@ public class MechanicalArm : MonoBehaviour
         MyVector3 grabPoint = spiderMan.GetGrabPoint(armIndex);
         float tipDistance = MyVector3.Distance(GetTipPosition(), grabPoint);
         float baseDistance = MyVector3.Distance(worldPositions[0], grabPoint);
+        float forward = drOctopus.ToLocalPoint(grabPoint).z;
 
         if (state == ArmState.Idle)
         {
-            if (baseDistance < detectionRange)
+            if (baseDistance < detectionRange && forward > minReach + 0.3f)
             {
                 state = ArmState.Chasing;
             }
         }
         else if (state == ArmState.Chasing)
         {
-            if (baseDistance > detectionRange * 1.1f)
+            if (baseDistance > detectionRange * 1.1f || forward < minReach)
             {
                 state = ArmState.Idle;
             }
@@ -244,7 +333,17 @@ public class MechanicalArm : MonoBehaviour
         }
 
         gradient.aimWeight = IsResting() ? 0.0f : aimWeight;
-        gradient.comfortWeight = walking ? legComfortWeight : armComfortWeight;
+        if (walking)
+        {
+            gradient.aimWeight = legAimWeight;
+        }
+
+        gradient.avoidWeight = walking ? 0.0f : avoidWeight;
+        gradient.minHeight = floorHeight - drOctopus.GetHeight();
+        gradient.minForward = -backLimit;
+        gradient.bodyRadius = bodyRadius;
+        gradient.bodyHeight = bodyHeight;
+        gradient.comfortWeight = walking ? legPoseWeight : armComfortWeight;
         gradient.maxIterations = walking ? legIterations : armIterations;
         gradient.Solve(solvedAngles, currentTarget, aimPoint);
 
