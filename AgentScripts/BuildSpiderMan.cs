@@ -32,6 +32,7 @@ public static class BuildSpiderMan
 
         SpiderMan spiderMan = root.AddComponent<SpiderMan>();
         spiderMan.webLine = webLine;
+        spiderMan.drOctopus = GameObject.Find("DrOctopus").GetComponent<DrOctopus>();
         Transform environment = GameObject.Find("Environment").transform;
         spiderMan.anchors = new List<Transform>
         {

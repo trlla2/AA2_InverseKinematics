@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -12,6 +13,7 @@ public static class BuildStage
         BuildEnvironment();
         BuildDrOctopus();
         SetupCameraAndLight();
+        SetupDrOctopus();
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
         return "Stage built";
@@ -118,6 +120,8 @@ public static class BuildStage
         CreatePart(PrimitiveType.Cube, "Building_4", root, new Vector3(-36.0f, 0.0f, 30.0f), Vector3.zero, new Vector3(12.0f, 38.0f, 12.0f), "M_Building");
         CreatePart(PrimitiveType.Cube, "Building_5", root, new Vector3(14.0f, -8.0f, 34.0f), Vector3.zero, new Vector3(9.0f, 20.0f, 10.0f), "M_Building");
 
+        BuildVents(root);
+
         float[] anchorX = { -2.5f, 0.0f, 2.5f };
         for (int index = 0; index < anchorX.Length; index++)
         {
@@ -140,6 +144,35 @@ public static class BuildStage
         CreatePart(PrimitiveType.Sphere, "Head", root, new Vector3(0.0f, 1.78f, 0.0f), Vector3.zero, new Vector3(0.34f, 0.38f, 0.34f), "M_Skin");
         CreatePart(PrimitiveType.Sphere, "Hair", root, new Vector3(0.0f, 1.86f, -0.04f), Vector3.zero, new Vector3(0.36f, 0.3f, 0.36f), "M_Dark");
         CreatePart(PrimitiveType.Cube, "Harness", root, new Vector3(0.0f, 1.55f, -0.27f), Vector3.zero, new Vector3(0.7f, 0.65f, 0.18f), "M_Metal");
+    }
+
+    // Low blocks where Dr. Octopus can put his mechanical legs.
+    public static void BuildVents(Transform root)
+    {
+        CreatePart(PrimitiveType.Cube, "Vent_0", root, new Vector3(-3.1f, 0.15f, -0.3f), Vector3.zero, new Vector3(1.8f, 0.3f, 1.4f), "M_Concrete");
+        CreatePart(PrimitiveType.Cube, "Vent_1", root, new Vector3(3.0f, 0.25f, -0.2f), Vector3.zero, new Vector3(1.5f, 0.5f, 1.4f), "M_Concrete");
+        CreatePart(PrimitiveType.Cube, "Vent_2", root, new Vector3(-5.6f, 0.2f, 2.5f), Vector3.zero, new Vector3(1.8f, 0.4f, 2.4f), "M_Concrete");
+        CreatePart(PrimitiveType.Cube, "Vent_3", root, new Vector3(5.2f, 0.2f, 3.5f), Vector3.zero, new Vector3(1.4f, 0.4f, 2.6f), "M_Concrete");
+        CreatePart(PrimitiveType.Cube, "Vent_4", root, new Vector3(0.5f, 0.2f, 6.6f), Vector3.zero, new Vector3(2.4f, 0.4f, 1.4f), "M_Concrete");
+    }
+
+    public static void SetupDrOctopus()
+    {
+        GameObject root = GameObject.Find("DrOctopus");
+        DrOctopus drOctopus = root.GetComponent<DrOctopus>();
+        if (drOctopus == null)
+        {
+            drOctopus = root.AddComponent<DrOctopus>();
+        }
+        drOctopus.viewCamera = GameObject.Find("Main Camera").transform;
+
+        Transform environment = GameObject.Find("Environment").transform;
+        string[] names = { "Roof", "ParapetLeft", "ParapetRight", "ParapetNear", "ParapetFar", "Vent_0", "Vent_1", "Vent_2", "Vent_3", "Vent_4" };
+        drOctopus.groundObjects = new List<Transform>();
+        for (int index = 0; index < names.Length; index++)
+        {
+            drOctopus.groundObjects.Add(environment.Find(names[index]));
+        }
     }
 
     static void SetupCameraAndLight()

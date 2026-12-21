@@ -3,19 +3,33 @@ using UnityEngine;
 
 public class MechanicalArm : MonoBehaviour
 {
-    public enum ArmState { Idle, Chasing }
+    public enum ArmState { Idle, Chasing, Grabbing, Holding, Retracting, Walking }
 
     public List<Transform> joints = new List<Transform>();
+    public ClawController claw;
     public SpiderMan spiderMan;
+    public DrOctopus drOctopus;
     public int armIndex = 0;
     public float maxBend = 1.5f;
     public float[] homeAngles = { -0.35f, 0.0f, 0.75f, 0.0f, 0.85f, 0.0f, 0.75f };
     public float jointSmoothing = 7.0f;
+    public float holdSmoothing = 25.0f;
+    public float smoothingChange = 20.0f;
     public float maxJointSpeed = 2.0f;
     public float targetSpeed = 4.0f;
     public float detectionRange = 6.0f;
+    public float grabDistance = 0.25f;
+    public float holdBreakDistance = 0.8f;
+    public float retractTime = 2.5f;
     public float swayAmplitude = 0.25f;
     public float swaySpeed = 1.2f;
+    public float aimWeight = 0.1f;
+    public float legSmoothing = 40.0f;
+    public float legJointSpeed = 9.0f;
+    public float legComfortWeight = 0.001f;
+    public int legIterations = 40;
+    public float legStuckDistance = 0.4f;
+    public bool showGizmos = true;
 
     private MyVector3 basePosition;
     private Gradient gradient;
@@ -25,40 +39,65 @@ public class MechanicalArm : MonoBehaviour
     private List<float> currentAngles = new List<float>();
     private List<MyVector3> positions = new List<MyVector3>();
     private List<MyQuaternion> rotations = new List<MyQuaternion>();
-    private ArmState state = ArmState.Idle;
+    private List<MyVector3> worldPositions = new List<MyVector3>();
+    private List<MyQuaternion> worldRotations = new List<MyQuaternion>();
+    private ArmState state = ArmState.Retracting;
+    private float retractTimer = 0.0f;
     private float time = 0.0f;
+    private float currentSmoothing = 0.0f;
+    private float armComfortWeight = 0.0f;
+    private int armIterations = 0;
     private MyVector3 homeTip;
-    private MyVector3 currentTarget;
+    private MyVector3 currentTarget; // in Dr. Octopus space
     private List<float> home = new List<float>();
     private List<float> solvedAngles = new List<float>();
 
-    void Start()
-    {
-        Initialize();
-    }
-
-    void Update()
-    {
-        StepSimulation(MyMath.Min(Time.deltaTime, 0.033f));
-    }
-
     public void Initialize()
     {
-        BuildChain();
+        if (restLinks.Count == 0)
+        {
+            BuildChain();
+        }
+        ResetAngles();
         gradient = new Gradient(basePosition, restLinks, localAxes, limits, home);
         homeTip = gradient.GetEndEffectorPosition(home);
+        armComfortWeight = gradient.comfortWeight;
+        armIterations = gradient.maxIterations;
         currentTarget = homeTip;
+        currentSmoothing = jointSmoothing;
+        Release();
         RefreshPose();
     }
 
     public void StepSimulation(float dt)
     {
         time += dt;
-        UpdateState();
+        UpdateState(dt);
         MoveTarget(dt);
-        gradient.Solve(solvedAngles, currentTarget);
+        SolveAngles();
         SmoothAngles(dt);
         RefreshPose();
+        claw.StepSimulation(dt);
+    }
+
+    public void Release()
+    {
+        state = ArmState.Retracting;
+        retractTimer = retractTime;
+        claw.Open();
+    }
+
+    public void StartWalking()
+    {
+        state = ArmState.Walking;
+        SetFootTarget(GetTipPosition());
+        RestartSolver();
+        claw.Open();
+    }
+
+    public void SetFootTarget(MyVector3 position)
+    {
+        currentTarget = drOctopus.ToLocalPoint(position);
     }
 
     public ArmState GetState()
@@ -68,16 +107,17 @@ public class MechanicalArm : MonoBehaviour
 
     public MyVector3 GetTipPosition()
     {
-        return positions[positions.Count - 1];
+        return worldPositions[worldPositions.Count - 1];
     }
 
     void BuildChain()
     {
-        basePosition = UnityBridge.ToMyVector3(joints[0].position);
+        basePosition = drOctopus.ToLocalPoint(UnityBridge.ToMyVector3(joints[0].position));
 
         for (int index = 0; index < joints.Count - 1; index++)
         {
-            restLinks.Add(UnityBridge.ToMyVector3(joints[index + 1].position) - UnityBridge.ToMyVector3(joints[index].position));
+            MyVector3 link = UnityBridge.ToMyVector3(joints[index + 1].position) - UnityBridge.ToMyVector3(joints[index].position);
+            restLinks.Add(drOctopus.ToLocalDirection(link));
         }
 
         MyVector3 direction = restLinks[0].Normalize();
@@ -101,41 +141,146 @@ public class MechanicalArm : MonoBehaviour
         }
     }
 
-    void UpdateState()
+    void ResetAngles()
     {
-        float baseDistance = MyVector3.Distance(basePosition, spiderMan.GetPosition());
+        RestartSolver();
+        for (int index = 0; index < home.Count; index++)
+        {
+            currentAngles[index] = home[index];
+        }
+    }
 
-        if (state == ArmState.Idle && baseDistance < detectionRange)
+    void UpdateState(float dt)
+    {
+        MyVector3 grabPoint = spiderMan.GetGrabPoint(armIndex);
+        float tipDistance = MyVector3.Distance(GetTipPosition(), grabPoint);
+        float baseDistance = MyVector3.Distance(worldPositions[0], grabPoint);
+
+        if (state == ArmState.Idle)
         {
-            state = ArmState.Chasing;
+            if (baseDistance < detectionRange)
+            {
+                state = ArmState.Chasing;
+            }
         }
-        else if (state == ArmState.Chasing && baseDistance > detectionRange * 1.1f)
+        else if (state == ArmState.Chasing)
         {
-            state = ArmState.Idle;
+            if (baseDistance > detectionRange * 1.1f)
+            {
+                state = ArmState.Idle;
+            }
+            else if (tipDistance < grabDistance)
+            {
+                state = ArmState.Grabbing;
+                claw.Close();
+            }
         }
+        else if (state == ArmState.Grabbing)
+        {
+            if (tipDistance > grabDistance * 1.5f)
+            {
+                state = ArmState.Chasing;
+                claw.Open();
+            }
+            else if (claw.IsClosed())
+            {
+                state = ArmState.Holding;
+            }
+        }
+        else if (state == ArmState.Holding)
+        {
+            if (tipDistance > holdBreakDistance)
+            {
+                state = ArmState.Chasing;
+                claw.Open();
+            }
+        }
+        else if (state == ArmState.Retracting)
+        {
+            retractTimer -= dt;
+            if (retractTimer <= 0.0f)
+            {
+                state = ArmState.Idle;
+            }
+        }
+    }
+
+    bool IsResting()
+    {
+        return state == ArmState.Idle || state == ArmState.Retracting;
     }
 
     MyVector3 GetTarget()
     {
-        if (state == ArmState.Idle)
+        if (IsResting())
         {
             float phase = time * swaySpeed + armIndex * MyMath.HALF_PI;
-            return homeTip + new MyVector3(MyMath.Sin(phase), MyMath.Cos(phase * 0.7f), MyMath.Sin(phase * 0.5f)) * swayAmplitude;
+            MyVector3 sway = new MyVector3(MyMath.Sin(phase), MyMath.Cos(phase * 0.7f), MyMath.Sin(phase * 0.5f)) * swayAmplitude;
+            return homeTip + sway;
         }
 
-        return spiderMan.GetPosition();
+        return drOctopus.ToLocalPoint(spiderMan.GetGrabPoint(armIndex));
     }
 
     void MoveTarget(float dt)
     {
+        if (state == ArmState.Walking)
+        {
+            return;
+        }
+
         MyVector3 offset = GetTarget() - currentTarget;
         currentTarget = currentTarget + offset.Normalize() * MyMath.Min(targetSpeed * dt, offset.Magnitude());
     }
 
+    // The chain is solved in Dr. Octopus space, so moving his body never changes the rest links.
+    void SolveAngles()
+    {
+        bool walking = state == ArmState.Walking;
+        MyVector3 aimPoint = drOctopus.ToLocalPoint(spiderMan.GetPosition());
+        if (walking)
+        {
+            aimPoint = currentTarget - drOctopus.ToLocalDirection(MyVector3.Up());
+        }
+
+        gradient.aimWeight = IsResting() ? 0.0f : aimWeight;
+        gradient.comfortWeight = walking ? legComfortWeight : armComfortWeight;
+        gradient.maxIterations = walking ? legIterations : armIterations;
+        gradient.Solve(solvedAngles, currentTarget, aimPoint);
+
+        if (walking && MyVector3.Distance(gradient.GetEndEffectorPosition(solvedAngles), currentTarget) > legStuckDistance)
+        {
+            RestartSolver();
+            gradient.Solve(solvedAngles, currentTarget, aimPoint);
+        }
+    }
+
+    // Starts again from the rest pose to leave a local minimum. The real joints still move smoothly.
+    void RestartSolver()
+    {
+        for (int index = 0; index < home.Count; index++)
+        {
+            solvedAngles[index] = home[index];
+        }
+    }
+
+    float GetTargetSmoothing()
+    {
+        if (state == ArmState.Walking)
+        {
+            return legSmoothing;
+        }
+
+        return state == ArmState.Holding ? holdSmoothing : jointSmoothing;
+    }
+
     void SmoothAngles(float dt)
     {
-        float t = MyMath.Clamp01(jointSmoothing * dt);
-        float maxStep = maxJointSpeed * dt;
+        float change = smoothingChange * dt;
+        currentSmoothing += MyMath.Clamp(GetTargetSmoothing() - currentSmoothing, -change, change);
+
+        float t = MyMath.Clamp01(currentSmoothing * dt);
+        float maxStep = (state == ArmState.Walking ? legJointSpeed : maxJointSpeed) * dt;
 
         for (int index = 0; index < currentAngles.Count; index++)
         {
@@ -147,6 +292,78 @@ public class MechanicalArm : MonoBehaviour
     void RefreshPose()
     {
         FK.ComputeFK(basePosition, restLinks, localAxes, currentAngles, positions, rotations);
-        FK.ApplyFK(joints, positions, rotations);
+
+        worldPositions.Clear();
+        worldRotations.Clear();
+        for (int index = 0; index < positions.Count; index++)
+        {
+            worldPositions.Add(drOctopus.ToWorldPoint(positions[index]));
+        }
+        for (int index = 0; index < rotations.Count; index++)
+        {
+            worldRotations.Add(MyQuaternion.Multiply(drOctopus.GetRotation(), rotations[index]));
+        }
+
+        FK.ApplyFK(joints, worldPositions, worldRotations);
+    }
+
+    // Chain in the state color, solver target, error line, claw direction and detection range.
+    void OnDrawGizmos()
+    {
+        if (!showGizmos || worldPositions.Count == 0)
+        {
+            return;
+        }
+
+        Color color = GetStateColor();
+        MyVector3 tip = GetTipPosition();
+        MyVector3 target = drOctopus.ToWorldPoint(currentTarget);
+        MyVector3 clawDirection = (tip - worldPositions[worldPositions.Count - 2]).Normalize();
+
+        for (int index = 0; index < worldPositions.Count - 1; index++)
+        {
+            MyGizmos.Line(worldPositions[index], worldPositions[index + 1], color);
+            MyGizmos.WireSphere(worldPositions[index], 0.13f, color);
+        }
+
+        MyGizmos.Line(tip, tip + clawDirection * 0.6f, Color.white);
+        MyGizmos.WireSphere(target, 0.12f, Color.magenta);
+        MyGizmos.Line(tip, target, Color.magenta);
+
+        if (state == ArmState.Chasing)
+        {
+            MyGizmos.Line(target, spiderMan.GetGrabPoint(armIndex), Color.yellow);
+            MyGizmos.WireSphere(spiderMan.GetGrabPoint(armIndex), grabDistance, Color.yellow);
+        }
+
+        if (state == ArmState.Idle)
+        {
+            MyGizmos.Circle(worldPositions[0], detectionRange, new Color(0.6f, 0.6f, 0.6f, 0.4f));
+        }
+
+        string error = MyVector3.Distance(tip, target).ToString("0.00");
+        MyGizmos.Label(worldPositions[4] + MyVector3.Up() * 0.35f, name + "\n" + state + "  " + error + " m", color);
+    }
+
+    Color GetStateColor()
+    {
+        if (state == ArmState.Chasing)
+        {
+            return Color.yellow;
+        }
+        if (state == ArmState.Grabbing)
+        {
+            return new Color(1.0f, 0.5f, 0.0f);
+        }
+        if (state == ArmState.Holding)
+        {
+            return Color.red;
+        }
+        if (state == ArmState.Walking)
+        {
+            return Color.cyan;
+        }
+
+        return Color.gray;
     }
 }

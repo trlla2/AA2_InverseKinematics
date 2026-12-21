@@ -8,24 +8,27 @@ public static class BuildArms
     const string MATERIALS_FOLDER = "Assets/Materials";
     const float SEGMENT_LENGTH = 0.85f;
     const int SEGMENTS = 7;
+    const int FINGERS = 3;
 
     static Transform armsRoot;
+    static DrOctopus drOctopus;
 
     public static string All()
     {
         armsRoot = CreateRoot("Arms").transform;
+        drOctopus = GameObject.Find("DrOctopus").GetComponent<DrOctopus>();
 
         BuildArm("Arm_UpperLeft", 0, new Vector3(-0.25f, 1.75f, -0.35f), new Vector3(-0.6f, 0.8f, -0.2f));
         BuildArm("Arm_UpperRight", 1, new Vector3(0.25f, 1.75f, -0.35f), new Vector3(0.6f, 0.8f, -0.2f));
-        BuildArm("Arm_LowerLeft", 2, new Vector3(-0.25f, 1.35f, -0.35f), new Vector3(-1.0f, 0.25f, -0.2f));
-        BuildArm("Arm_LowerRight", 3, new Vector3(0.25f, 1.35f, -0.35f), new Vector3(1.0f, 0.25f, -0.2f));
+        drOctopus.leftArm = BuildArm("Arm_LowerLeft", 2, new Vector3(-0.25f, 1.35f, -0.35f), new Vector3(-1.0f, 0.25f, -0.2f));
+        drOctopus.rightArm = BuildArm("Arm_LowerRight", 3, new Vector3(0.25f, 1.35f, -0.35f), new Vector3(1.0f, 0.25f, -0.2f));
 
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
         return "Arms built";
     }
 
-    static void BuildArm(string name, int armIndex, Vector3 mount, Vector3 restDirection)
+    static MechanicalArm BuildArm(string name, int armIndex, Vector3 mount, Vector3 restDirection)
     {
         Vector3 d = restDirection.normalized;
 
@@ -55,11 +58,47 @@ public static class BuildArms
         }
 
         CreatePart(PrimitiveType.Sphere, "Palm", joints[SEGMENTS], Vector3.zero, Vector3.zero, Vector3.one * 0.24f, "M_Metal");
+        ClawController claw = BuildClaw(joints[SEGMENTS], d);
 
         MechanicalArm mechanicalArm = arm.AddComponent<MechanicalArm>();
         mechanicalArm.armIndex = armIndex;
         mechanicalArm.joints = joints;
+        mechanicalArm.claw = claw;
         mechanicalArm.spiderMan = GameObject.Find("SpiderMan").GetComponent<SpiderMan>();
+        mechanicalArm.drOctopus = drOctopus;
+        return mechanicalArm;
+    }
+
+    static ClawController BuildClaw(Transform parent, Vector3 d)
+    {
+        Vector3 u = Vector3.Cross(d, Vector3.forward).normalized;
+        Vector3 v = Vector3.Cross(u, d).normalized;
+        ClawController claw = parent.gameObject.AddComponent<ClawController>();
+
+        for (int f = 0; f < FINGERS; f++)
+        {
+            float angle = f * 120.0f * Mathf.Deg2Rad;
+            Vector3 r = u * Mathf.Cos(angle) + v * Mathf.Sin(angle);
+
+            GameObject finger = new GameObject("Finger_" + f);
+            finger.transform.SetParent(parent, false);
+            finger.transform.localPosition = d * 0.04f + r * 0.12f;
+            finger.transform.localRotation = Quaternion.identity;
+
+            Vector3 lower = d * Mathf.Cos(0.5f) + r * Mathf.Sin(0.5f);
+            Vector3 upper = d * Mathf.Cos(0.6f) - r * Mathf.Sin(0.6f);
+
+            GameObject lowerPhalanx = CreatePart(PrimitiveType.Cube, "LowerPhalanx", finger.transform, lower * 0.125f, Vector3.zero, new Vector3(0.06f, 0.06f, 0.25f), "M_Metal");
+            lowerPhalanx.transform.localRotation = Quaternion.LookRotation(lower, r);
+            GameObject upperPhalanx = CreatePart(PrimitiveType.Cube, "UpperPhalanx", finger.transform, lower * 0.25f + upper * 0.125f, Vector3.zero, new Vector3(0.05f, 0.05f, 0.25f), "M_Joint");
+            upperPhalanx.transform.localRotation = Quaternion.LookRotation(upper, r);
+
+            Vector3 axis = Vector3.Cross(d, r).normalized;
+            claw.fingers.Add(finger.transform);
+            claw.fingerAxes.Add(new MyVector3(axis.x, axis.y, axis.z));
+        }
+
+        return claw;
     }
 
     static GameObject CreateRoot(string name)

@@ -7,9 +7,11 @@ public class Gradient
     public float tolerance = 0.0004f;
     public int maxIterations = 12;
     public float comfortWeight = 0.02f;
+    public float aimWeight = 0.0f;
 
     private MyVector3 basePosition;
     private MyVector3 target;
+    private MyVector3 aimPoint;
     private List<MyVector3> restLinks;
     private List<MyVector3> localAxes;
     private List<Hinge2d> limits;
@@ -27,13 +29,14 @@ public class Gradient
         this.homeAngles = homeAngles;
     }
 
-    public void Solve(List<float> theta, MyVector3 target)
+    public void Solve(List<float> theta, MyVector3 target, MyVector3 aimPoint)
     {
         this.target = target;
+        this.aimPoint = aimPoint;
 
         for (int iteration = 0; iteration < maxIterations; iteration++)
         {
-            if ((GetEndEffectorPosition(theta) - target).SqrMagnitude() < tolerance)
+            if (aimWeight == 0.0f && (GetEndEffectorPosition(theta) - target).SqrMagnitude() < tolerance)
             {
                 return;
             }
@@ -55,12 +58,20 @@ public class Gradient
 
     float Cost(List<float> theta)
     {
-        float cost = (GetEndEffectorPosition(theta) - target).SqrMagnitude();
+        MyVector3 endEffector = GetEndEffectorPosition(theta);
+        float cost = (endEffector - target).SqrMagnitude();
 
         for (int index = 0; index < theta.Count; index++)
         {
             float offset = theta[index] - homeAngles[index];
             cost += comfortWeight * offset * offset;
+        }
+
+        if (aimWeight > 0.0f)
+        {
+            MyVector3 clawDirection = (endEffector - positions[positions.Count - 2]).Normalize();
+            MyVector3 aimDirection = (aimPoint - target).Normalize();
+            cost += aimWeight * (1.0f - MyVector3.Dot(clawDirection, aimDirection));
         }
 
         return cost;
