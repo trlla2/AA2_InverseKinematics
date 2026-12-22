@@ -13,8 +13,8 @@ public class DrOctopus : MonoBehaviour
     public float walkSpeed = 2.0f;
     public float hoverSpeed = 2.5f;
     public float acceleration = 8.0f;
-    public float turnSpeed = 6.0f;
-    public float hoverTurnSpeed = 2.2f;
+    public float steerSpeed = 2.0f; // radians per second
+    public float hoverSteerSpeed = 1.3f;
     public MyVector3 moveAreaMin = new MyVector3(-6.0f, 0.0f, -1.0f);
     public MyVector3 moveAreaMax = new MyVector3(4.0f, 0.0f, 6.5f);
     public float hoverHeight = 1.3f;
@@ -41,7 +41,9 @@ public class DrOctopus : MonoBehaviour
     private int gridWidth = 0;
     private int gridDepth = 0;
     private MyVector3 gridMin;
-    private MyVector3 moveInput;
+    private float turnInput = 0.0f;
+    private float walkInput = 0.0f;
+    private float turnVelocity = 0.0f;
     private MyVector3 velocity;
     private MyVector3 center; // point on the ground moved by the player
     private float heading = 0.0f;
@@ -110,13 +112,11 @@ public class DrOctopus : MonoBehaviour
         center = position;
     }
 
-    // x is right and z is forward, as seen from the camera.
-    public void SetMoveInput(float x, float z)
+    // turn is right and walk is forward, from his point of view, so the camera never changes the movement.
+    public void SetMoveInput(float turn, float walk)
     {
-        MyVector3 forward = UnityBridge.ToMyVector3(viewCamera.forward);
-        forward = new MyVector3(forward.x, 0.0f, forward.z).Normalize();
-        MyVector3 right = MyVector3.Cross(MyVector3.Up(), forward);
-        moveInput = (right * x + forward * z).Normalize();
+        turnInput = turn;
+        walkInput = walk;
     }
 
     public void ToggleLegHover()
@@ -157,26 +157,27 @@ public class DrOctopus : MonoBehaviour
     void MoveCenter(float dt)
     {
         float speed = 0.0f;
+        float steer = 0.0f;
         if (mode == BodyMode.Grounded)
         {
             speed = walkSpeed;
+            steer = steerSpeed;
         }
         else if (mode == BodyMode.LegHover)
         {
             speed = hoverSpeed;
+            steer = hoverSteerSpeed;
         }
 
-        velocity = velocity + (moveInput * speed - velocity) * MyMath.Clamp01(acceleration * dt);
+        float t = MyMath.Clamp01(acceleration * dt);
+        turnVelocity += (turnInput * steer - turnVelocity) * t;
+        heading = MyMath.WrapAngle(heading + turnVelocity * dt);
+
+        MyVector3 forward = new MyVector3(MyMath.Sin(heading), 0.0f, MyMath.Cos(heading));
+        velocity = velocity + (forward * (walkInput * speed) - velocity) * t;
         center = center + velocity * dt;
         center.x = MyMath.Clamp(center.x, moveAreaMin.x, moveAreaMax.x);
         center.z = MyMath.Clamp(center.z, moveAreaMin.z, moveAreaMax.z);
-
-        if (speed > 0.0f && moveInput.SqrMagnitude() > 0.0f)
-        {
-            float turn = MyMath.WrapAngle(MyMath.Atan2(moveInput.x, moveInput.z) - heading);
-            float maxTurn = (mode == BodyMode.LegHover ? hoverTurnSpeed : turnSpeed) * dt;
-            heading = MyMath.WrapAngle(heading + MyMath.Clamp(turn * MyMath.Clamp01(bodySmoothing * dt), -maxTurn, maxTurn));
-        }
     }
 
     void StepLegs(float dt)
