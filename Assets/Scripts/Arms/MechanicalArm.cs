@@ -81,6 +81,7 @@ public class MechanicalArm : MonoBehaviour
         UseArmPose();
         ResetAngles();
         gradient = new Gradient(basePosition, restLinks, localAxes, limits, home);
+        gradient.floorAt = GetFloor;
         homeTip = gradient.GetEndEffectorPosition(home);
         armComfortWeight = gradient.comfortWeight;
         armIterations = gradient.maxIterations;
@@ -334,12 +335,19 @@ public class MechanicalArm : MonoBehaviour
         return ClampToReach(target);
     }
 
+    // Lowest height for a point of the arm, in Dr. Octopus space: floorHeight over the ground below it.
+    float GetFloor(MyVector3 point)
+    {
+        MyVector3 world = drOctopus.ToWorldPoint(point);
+        return point.y + drOctopus.GetGroundHeight(world) + floorHeight - world.y;
+    }
+
     // Closest point that the arm can reach without leaving its limits.
     MyVector3 ClampToReach(MyVector3 target)
     {
         MyVector3 offset = target - basePosition;
         target = basePosition + offset.Normalize() * MyMath.Min(offset.Magnitude(), maxReach);
-        target.y = MyMath.Max(target.y, floorHeight - drOctopus.GetHeight());
+        target.y = MyMath.Max(target.y, GetFloor(target));
         return target;
     }
 
@@ -376,7 +384,6 @@ public class MechanicalArm : MonoBehaviour
         }
 
         gradient.avoidWeight = walking ? 0.0f : avoidWeight;
-        gradient.minHeight = floorHeight - drOctopus.GetHeight();
         gradient.minForward = -backLimit;
         gradient.bodyRadius = bodyRadius;
         gradient.bodyHeight = bodyHeight;

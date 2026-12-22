@@ -30,12 +30,17 @@ public class DrOctopus : MonoBehaviour
     public float stepLead = 0.2f;
     public float deployTime = 0.7f;
     public float rayHeight = 4.0f;
+    public float gridCell = 0.1f; // size of the cells of the baked ground heights
     public bool showGizmos = true;
 
     private BodyMode mode = BodyMode.Grounded;
     private ProceduralLeg leftLeg = new ProceduralLeg();
     private ProceduralLeg rightLeg = new ProceduralLeg();
-    private List<MyAABB> groundBoxes = new List<MyAABB>();
+    private List<MyMeshCollider> groundMeshes = new List<MyMeshCollider>();
+    private float[] heights; // ground height of each grid cell
+    private int gridWidth = 0;
+    private int gridDepth = 0;
+    private MyVector3 gridMin;
     private MyVector3 moveInput;
     private MyVector3 velocity;
     private MyVector3 center; // point on the ground moved by the player
@@ -88,13 +93,18 @@ public class DrOctopus : MonoBehaviour
 
     public void Initialize()
     {
-        groundBoxes.Clear();
+        groundMeshes.Clear();
         for (int index = 0; index < groundObjects.Count; index++)
         {
-            MyVector3 boxCenter = UnityBridge.ToMyVector3(groundObjects[index].position);
-            MyVector3 boxSize = UnityBridge.ToMyVector3(groundObjects[index].localScale);
-            groundBoxes.Add(MyAABB.FromCenterSize(boxCenter, boxSize));
+            if (groundObjects[index] == null || groundObjects[index].GetComponent<MeshFilter>() == null)
+            {
+                continue; // deleted from the scene, or without a mesh
+            }
+
+            groundMeshes.Add(new MyMeshCollider(groundObjects[index]));
         }
+
+        BakeHeights();
 
         position = UnityBridge.ToMyVector3(transform.position);
         center = position;
@@ -212,16 +222,64 @@ public class DrOctopus : MonoBehaviour
     {
         float closest = maxDistance;
 
-        for (int index = 0; index < groundBoxes.Count; index++)
+        for (int index = 0; index < groundMeshes.Count; index++)
         {
             float distance;
-            if (groundBoxes[index].IntersectsRay(origin, direction, out distance))
+            if (groundMeshes[index].IntersectsRay(origin, direction, out distance))
             {
                 closest = MyMath.Min(closest, distance);
             }
         }
 
         return closest;
+    }
+
+    // Casts a ray down from every cell once, so the arms can check many points each frame.
+    void BakeHeights()
+    {
+        MyVector3 min = new MyVector3(1e6f, 0.0f, 1e6f);
+        MyVector3 max = new MyVector3(-1e6f, -1e6f, -1e6f);
+
+        for (int index = 0; index < groundMeshes.Count; index++)
+        {
+            MyAABB bounds = groundMeshes[index].GetBounds();
+            min = new MyVector3(MyMath.Min(min.x, bounds.min.x), 0.0f, MyMath.Min(min.z, bounds.min.z));
+            max = new MyVector3(MyMath.Max(max.x, bounds.max.x), MyMath.Max(max.y, bounds.max.y), MyMath.Max(max.z, bounds.max.z));
+        }
+
+        gridMin = min;
+        gridWidth = MyMath.Floor((max.x - min.x) / gridCell) + 2;
+        gridDepth = MyMath.Floor((max.z - min.z) / gridCell) + 2;
+        heights = new float[gridWidth * gridDepth];
+
+        for (int row = 0; row < gridDepth; row++)
+        {
+            for (int column = 0; column < gridWidth; column++)
+            {
+                MyVector3 origin = new MyVector3(min.x + column * gridCell, max.y + 1.0f, min.z + row * gridCell);
+                float distance = CastToGround(origin, -MyVector3.Up(), 100.0f);
+                heights[row * gridWidth + column] = distance < 100.0f ? origin.y - distance : 0.0f;
+            }
+        }
+    }
+
+    // Ground height under a point, interpolated between the four closest cells.
+    public float GetGroundHeight(MyVector3 point)
+    {
+        if (gridWidth < 2 || gridDepth < 2)
+        {
+            return 0.0f;
+        }
+
+        float x = MyMath.Clamp((point.x - gridMin.x) / gridCell, 0.0f, gridWidth - 1.001f);
+        float z = MyMath.Clamp((point.z - gridMin.z) / gridCell, 0.0f, gridDepth - 1.001f);
+        int column = MyMath.Floor(x);
+        int row = MyMath.Floor(z);
+        int index = row * gridWidth + column;
+
+        float near = MyMath.Lerp(heights[index], heights[index + 1], x - column);
+        float far = MyMath.Lerp(heights[index + gridWidth], heights[index + gridWidth + 1], x - column);
+        return MyMath.Lerp(near, far, z - row);
     }
 
     void UpdateMode(float dt)
@@ -277,7 +335,7 @@ public class DrOctopus : MonoBehaviour
 
     void OnDrawGizmos()
     {
-        if (!showGizmos || groundBoxes.Count == 0)
+        if (!showGizmos || groundMeshes.Count == 0)
         {
             return;
         }

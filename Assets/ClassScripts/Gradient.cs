@@ -10,6 +10,7 @@ public class Gradient
     public float aimWeight = 0.0f;
     public float avoidWeight = 0.0f;
     public float minHeight = 0.0f; // the chain stays over this height
+    public System.Func<MyVector3, float> floorAt; // if set, lowest height for each point instead of minHeight
     public float minForward = 0.0f; // the chain stays in front of this depth
     public float bodyRadius = 0.0f; // cylinder around the origin that the chain avoids
     public float bodyHeight = 0.0f;
@@ -107,7 +108,8 @@ public class Gradient
 
     float AvoidCost(MyVector3 point)
     {
-        float below = MyMath.Max(0.0f, minHeight - point.y);
+        float floor = floorAt != null ? floorAt(point) : minHeight;
+        float below = MyMath.Max(0.0f, floor - point.y);
         float behind = MyMath.Max(0.0f, minForward - point.z);
         float inside = 0.0f;
 

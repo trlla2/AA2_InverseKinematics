@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
+using TMPro;
 
 public class GameManager : MonoBehaviour
 {
@@ -8,8 +8,8 @@ public class GameManager : MonoBehaviour
     public SpiderMan spiderMan;
     public List<MechanicalArm> arms = new List<MechanicalArm>();
     public MouseAim mouseAim = new MouseAim();
-    public Text statusText;
-    public Text statsText;
+    public TMP_Text statusText;
+    public TMP_Text statsText;
     public int requiredArms = 2;
     public float maxDeltaTime = 0.033f;
 
